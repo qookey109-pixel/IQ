@@ -58,7 +58,7 @@ function serveFile(req, res) {
 }
 
 const server = http.createServer(serveFile);
-await new Promise(resolve => server.listen(4173, '127.0.0.1', resolve));
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 
 function findChrome() {
   const names = [process.env.CHROME_BIN, 'google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'].filter(Boolean);
@@ -71,14 +71,15 @@ function findChrome() {
 }
 
 const chromePath = findChrome();
+const profile = fs.mkdtempSync('/tmp/iq-visual-audit-');
 const chrome = spawn(chromePath, [
   '--headless=new',
   '--no-sandbox',
   '--disable-gpu',
   '--disable-dev-shm-usage',
   '--hide-scrollbars',
-  '--remote-debugging-port=9222',
-  '--user-data-dir=/tmp/iq-visual-audit-chrome',
+  '--remote-debugging-port=0',
+  '--user-data-dir=' + profile,
   '--window-size=1536,960',
   'about:blank'
 ], { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -86,19 +87,30 @@ const chrome = spawn(chromePath, [
 let chromeErr = '';
 chrome.stderr.on('data', d => { chromeErr += String(d); });
 
+chrome.once('close', () => fs.rmSync(profile, { recursive: true, force: true, maxRetries: 3 }));
+process.once('exit', () => { if (!chrome.killed) chrome.kill('SIGTERM'); });
+
 async function waitForDebugger() {
-  for (let i = 0; i < 80; i++) {
+  // A cold runner can take more than ten seconds to start Chrome.
+  const deadline = Date.now() + 60000;
+  let lastError;
+  while (Date.now() < deadline && chrome.exitCode === null && !chrome.signalCode) {
     try {
-      const r = await fetch('http://127.0.0.1:9222/json/version');
-      if (r.ok) return;
-    } catch {}
-    await new Promise(r => setTimeout(r, 125));
+      const port = Number(fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]);
+      if (port > 0) {
+        const base = 'http://127.0.0.1:' + port;
+        const response = await fetch(base + '/json/version', { signal: AbortSignal.timeout(2000) });
+        if (response.ok) return base;
+      }
+    } catch (error) { lastError = error; }
+    await new Promise(resolve => setTimeout(resolve, 125));
   }
-  throw new Error('Chrome remote debugger did not start\n' + chromeErr.slice(-4000));
+  throw new Error('Chrome debugger unavailable: ' + (chrome.signalCode ?? chrome.exitCode ?? 'timeout') +
+    '\n' + chromeErr.slice(-4000), { cause: lastError });
 }
 
-await waitForDebugger();
-const created = await fetch('http://127.0.0.1:9222/json/new?about:blank', { method: 'PUT' });
+const debuggerBase = await waitForDebugger();
+const created = await fetch(debuggerBase + '/json/new?about:blank', { method: 'PUT' });
 if (!created.ok) throw new Error('Unable to create Chrome tab: ' + created.status);
 const target = await created.json();
 
@@ -166,7 +178,7 @@ await send('Page.addScriptToEvaluateOnNewDocument', {
   source: "(() => { let s = 0x5eeda11; Math.random = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; })();"
 });
 
-await send('Page.navigate', { url: 'http://127.0.0.1:4173/' });
+await send('Page.navigate', { url: 'http://127.0.0.1:' + server.address().port + '/' });
 await waitFor("document.readyState === 'complete'", 15000);
 await waitFor("typeof renderQuestion === 'function' && Array.isArray(window.IQ_QUESTIONS) && window.IQ_QUESTIONS.length === 42", 15000);
 

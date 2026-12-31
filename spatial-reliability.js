@@ -57,12 +57,20 @@
     lines.forEach((text,i)=>{z+=`<text x="180" y="${234+i*22}" text-anchor="middle" font-size="14">${esc(text)}</text>`;});
     return svg(z,'羅盤心像旋轉圖',`25 -4 310 ${lines.length>1?278:256}`);
   }
-  function viewpoint(q,n,v,t){
-    const arrows=['↑','→','↓','←'],s18=mod(n,18),start=mod(s18+v,4);
-    const easy=[[1],[-1],[1],[-1],[2],[-2],[1],[-1]];
-    const medium=[[2],[-2],[1,1],[-1,-1],[1,-2],[-1,2],[2,-1],[-2,1]];
-    const hard=[[1,2],[-1,-2],[2,1],[-2,-1],[1,-1,2],[-1,1,-2],[2,-1,1],[-2,1,-1]];
-    const turns=(t===0?easy:t===1?medium:hard)[v];
+  // Each instruction sequence serves four different starting orientations.
+  // Order by step count and omit pairs that immediately undo each other.
+  const rotations=[];
+  const steps=[1,-1,2,-2];
+  for(const a of steps) rotations.push([a]);
+  for(const a of steps) for(const b of steps){
+    if(mod(a+b,4)!==0) rotations.push([a,b]);
+  }
+  for(const [a,b] of rotations.filter(seq=>seq.length===2)){
+    for(const c of steps) if(mod(b+c,4)!==0) rotations.push([a,b,c]);
+  }
+  function viewpoint(q,n){
+    const arrows=['↑','→','↓','←'],start=mod(n,4);
+    const turns=rotations[Math.floor(n/4)];
     const label=turn=>`${turn>0?'順時針':'逆時針'} ${Math.abs(turn)*90}°`;
     const desc=turns.map(label).join('，再');
     const end=mod(start+turns.reduce((sum,turn)=>sum+turn,0),4),correct=arrows[end],wrong=arrows.filter((_,i)=>i!==end);

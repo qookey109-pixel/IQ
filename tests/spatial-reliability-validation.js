@@ -6,6 +6,7 @@ for(const f of runtime)vm.runInContext(fs.readFileSync(f,'utf8'),context,{filena
 const bank=window.IQ_QUESTION_BANK,spatial=bank.filter(q=>q.d==='視覺空間');
 assert.strictEqual(bank.length,5124);assert.strictEqual(spatial.length,1008);assert.strictEqual(window.IQ_SPATIAL_RELIABILITY?.version,'SRI-2026.09.1');assert.strictEqual(window.IQ_SPATIAL_RELIABILITY?.total,1008);assert.strictEqual(window.IQ_BANK_META?.spatialReliability,'SRI-2026.09.1');
 const families=['grid-displacement','mirror-coordinate','viewpoint-heading','rectangle-cut','stack-hidden','scale-drawing','shortest-grid-path'];for(const fam of families)assert.strictEqual(window.IQ_SPATIAL_RELIABILITY.families[fam],144,`${fam}: 144 rewritten items`);
+const rotationPrograms = new Set();
 const mod=(n,m)=>((n%m)+m)%m,ROTATION_ARROWS=['↑','→','↓','←'];
 const sameArray=(a,b)=>JSON.stringify(Array.from(a))===JSON.stringify(Array.from(b));
 function perimeter(g){let p=0,R=g.length,C=g[0].length;for(let r=0;r<R;r++)for(let c=0;c<C;c++)if(g[r][c])for(const [dr,dc] of [[1,0],[-1,0],[0,1],[0,-1]]){const rr=r+dr,cc=c+dc;if(rr<0||cc<0||rr>=R||cc>=C||!g[rr][cc])p++;}return p;}
@@ -19,6 +20,9 @@ for(const q of spatial){
     assert.strictEqual(d.kind,'plane-rotation',`${q.id}: planar rotation kind`);
     assert.ok(Array.isArray(d.turns)&&d.turns.length>=1,`${q.id}: rotation steps`);
     assert.ok(d.turns.every(x=>Number.isInteger(x)&&Math.abs(x)>=1&&Math.abs(x)<=2),`${q.id}: quarter-turn operations only`);
+    const program = JSON.stringify([d.start, ...d.turns]);
+    assert.ok(!rotationPrograms.has(program), q.id + ': duplicate rotation; choose a distinct start and turn sequence');
+    rotationPrograms.add(program);
     const end=mod(d.start+d.turns.reduce((sum,turn)=>sum+turn,0),4);
     assert.strictEqual(end,d.end,`${q.id}: rotation endpoint`);
     assert.strictEqual(q.correctContent,ROTATION_ARROWS[end],`${q.id}: rotation answer`);

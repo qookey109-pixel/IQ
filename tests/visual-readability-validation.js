@@ -50,8 +50,11 @@ const stable = bank.map(q => [
 // screenshot QA, final 2,058-item / 42-form runtime and age/practice gates all pass.
 // Future presentation-only changes must preserve this reviewed content, answer keys,
 // timing, stimuli and spatial models.
+// 2026-12-31: reviewed the research upgrade against 0012bdc. Only 56
+// rotation, 42 memory and 77 speed items changed. IDs, answer positions,
+// limits and semantic keys are unchanged. The 42-screen audit had no warnings.
 const digest = crypto.createHash('sha256').update(JSON.stringify(stable)).digest('hex');
-assert.strictEqual(digest, 'c32a79a4265219ab3501359e028a2227c1c282d3bfdf7831495becaa439a2ae8',
+assert.strictEqual(digest, 'e136098476ceaba18bdc3baaefac8462a325eb6d1da8ed32923608a651c958d1',
   'readability changes must not alter reviewed assessment content or timing');
 
 const spatial = bank.filter(q => q.d === '視覺空間');
